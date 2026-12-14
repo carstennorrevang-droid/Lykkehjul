@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kirppu lykkehjul</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@800&family=Outfit:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  /* Farver fra Kirppus designguide (sep. 2026) */
+  :root{
+    --groen:#31AA47; --moerkgroen:#215733; --blaa:#5F9BC6;
+    --roed:#BD4729; --orange:#FAA225; --lyseroed:#E793B7; --hvid:#fff; --sort:#000;
+    --bg:#215733; --tekst:#fff;
+  }
+  *{box-sizing:border-box;margin:0}
+  html,body{height:100%}
+  body{
+    background:var(--bg); color:var(--tekst);
+    /* Glacial Indifference er primær brødtekst; Outfit er gratis fallback */
+    font-family:"Glacial Indifference","Outfit",sans-serif; font-size:18px;
+    display:flex; flex-direction:column; align-items:center; gap:20px;
+    padding:24px 16px 32px; min-height:100%;
+  }
+  /* Fuse V2.0 Display Black kræver licens; Rubik ExtraBold er guidens gratis alternativ */
+  h1,.btn,.pris{font-family:"Fuse V2.0 Display Black","Rubik",sans-serif;font-weight:800}
+  .logo{font-family:"Rubik",sans-serif;font-weight:800;font-size:28px;color:#fff;letter-spacing:.01em}
+  .logo b{color:var(--groen)}
+  h1{color:var(--groen);font-size:clamp(40px,9vw,62px);line-height:1.05;text-align:center}
+  .under{font-weight:600;font-size:20px;text-align:center}
+  .hjulwrap{position:relative;width:min(92vw,520px);aspect-ratio:1}
+  canvas{width:100%;height:100%;display:block}
+  .pil{
+    position:absolute;left:50%;top:-6px;transform:translateX(-50%);z-index:2;
+    width:0;height:0;border-left:20px solid transparent;border-right:20px solid transparent;
+    border-top:44px solid var(--orange);
+  }
+  .btn{
+    background:var(--orange);color:var(--moerkgroen);border:0;border-radius:0;
+    font-size:26px;padding:16px 40px;cursor:pointer;
+  }
+  .btn:hover:not(:disabled){background:var(--hvid)}
+  .btn:disabled{opacity:.6;cursor:default}
+  .btn:focus-visible{outline:4px solid #fff;outline-offset:3px}
+  dialog{
+    border:0;border-radius:0;padding:32px;max-width:min(90vw,420px);text-align:center;
+    background:var(--orange);color:var(--moerkgroen);
+  }
+  dialog::backdrop{background:rgba(0,0,0,.6)}
+  dialog .pris{font-size:44px;line-height:1.05;margin:8px 0 20px}
+  dialog .btn{background:var(--moerkgroen);color:#fff}
+  @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+  <div class="logo" aria-label="Kirppu">🛒 Kirpp<b>u</b></div>
+  <h1>Drej og vind!</h1>
+  <p class="under">Prøv lykken og se, hvad du får.</p>
+
+  <div class="hjulwrap">
+    <div class="pil" aria-hidden="true"></div>
+    <canvas id="hjul" width="1040" height="1040" role="img" aria-label="Lykkehjul med 12 præmier"></canvas>
+  </div>
+
+  <button class="btn" id="spin">Drej hjulet</button>
+
+  <dialog id="resultat">
+    <p class="under">Du har vundet</p>
+    <p class="pris" id="vundet"></p>
+    <button class="btn" id="luk">Luk</button>
+  </dialog>
+
+<script>
+  // ===== RET PRÆMIERNE HER (præcis 12) =====
+  // tekst = farve på tekst: "hvid" eller "moerk"
+  const PRAEMIER = [
+    { navn: "10 % rabat",         farve: "#31AA47", tekst: "hvid"  },
+    { navn: "Gratis kaffe",       farve: "#FAA225", tekst: "moerk" },
+    { navn: "20 % rabat",         farve: "#BD4729", tekst: "hvid"  },
+    { navn: "Gavekort 50 kr.",    farve: "#5F9BC6", tekst: "moerk" },
+    { navn: "Gratis indkøbspose", farve: "#E793B7", tekst: "moerk" },
+    { navn: "15 % rabat",         farve: "#215733", tekst: "hvid"  },
+    { navn: "Gavekort 100 kr.",   farve: "#FAA225", tekst: "moerk" },
+    { navn: "Gratis bod i 1 dag", farve: "#31AA47", tekst: "hvid"  },
+    { navn: "Kirppu-tote bag",    farve: "#5F9BC6", tekst: "moerk" },
+    { navn: "5 kr. i rabat",      farve: "#BD4729", tekst: "hvid"  },
+    { navn: "Mystery-pakke",      farve: "#E793B7", tekst: "moerk" },
+    { navn: "25 % rabat",         farve: "#215733", tekst: "hvid"  }
+  ];
+  // ==========================================
+
+  const canvas = document.getElementById("hjul");
+  const ctx = canvas.getContext("2d");
+  const N = PRAEMIER.length, S = canvas.width, C = S / 2, R = C - 12;
+  const SEG = (2 * Math.PI) / N;
+  let vinkel = 0, drejer = false;
+
+  function tegn() {
+    ctx.clearRect(0, 0, S, S);
+    ctx.save(); ctx.translate(C, C); ctx.rotate(vinkel);
+    PRAEMIER.forEach((p, i) => {
+      const a0 = i * SEG - Math.PI / 2;
+      ctx.beginPath(); ctx.moveTo(0, 0);
+      ctx.arc(0, 0, R, a0, a0 + SEG); ctx.closePath();
+      ctx.fillStyle = p.farve; ctx.fill();
+      ctx.lineWidth = 4; ctx.strokeStyle = "#fff"; ctx.stroke();
+      // tekst
+      ctx.save(); ctx.rotate(a0 + SEG / 2);
+      ctx.textAlign = "right"; ctx.textBaseline = "middle";
+      ctx.fillStyle = p.tekst === "hvid" ? "#fff" : "#215733";
+      ctx.font = '800 38px "Rubik", sans-serif';
+      ctx.fillText(p.navn, R - 28, 0, R * 0.62);
+      ctx.restore();
+    });
+    ctx.restore();
+    // midte
+    ctx.beginPath(); ctx.arc(C, C, 52, 0, 2 * Math.PI);
+    ctx.fillStyle = "#fff"; ctx.fill();
+    ctx.lineWidth = 8; ctx.strokeStyle = "#215733"; ctx.stroke();
+  }
+
+  function drej() {
+    if (drejer) return;
+    drejer = true; document.getElementById("spin").disabled = true;
+    const vinder = Math.floor(Math.random() * N);
+    // Pilen peger op (−90°). Segment i har sin midte ved i*SEG − 90° + 0 (se tegn()).
+    // Vi roterer hjulet, så vinder-segmentets midte havner under pilen.
+    const mål = -(vinder * SEG + SEG / 2) + (Math.random() - 0.5) * SEG * 0.7;
+    const ekstra = 2 * Math.PI * (5 + Math.floor(Math.random() * 3));
+    const start = vinkel % (2 * Math.PI);
+    const fra = start, til = ekstra + mål;
+    const varighed = matchMedia("(prefers-reduced-motion: reduce)").matches ? 600 : 5000;
+    const t0 = performance.now();
+    (function trin(nu) {
+      const t = Math.min((nu - t0) / varighed, 1);
+      const e = 1 - Math.pow(1 - t, 4);
+      vinkel = fra + (til - fra) * e;
+      tegn();
+      if (t < 1) requestAnimationFrame(trin);
+      else {
+        drejer = false; document.getElementById("spin").disabled = false;
+        document.getElementById("vundet").textContent = PRAEMIER[vinder].navn;
+        document.getElementById("resultat").showModal();
+      }
+    })(t0);
+  }
+
+  document.getElementById("spin").addEventListener("click", drej);
+  document.getElementById("luk").addEventListener("click", () => document.getElementById("resultat").close());
+  (document.fonts ? document.fonts.ready : Promise.resolve()).then(tegn);
+  tegn();
+</script>
+</body>
+</html>
